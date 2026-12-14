@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-import {createServer} from 'node:http'
+import {createServer as createHttpServer} from 'node:http'
+import {createServer as createHttpsServer} from 'node:https'
 import {timingSafeEqual} from 'node:crypto'
-import {mkdirSync} from 'node:fs'
+import {mkdirSync,readFileSync} from 'node:fs'
 import {appendEntry,readEntries,verifyCorpus} from './sealed.mjs'
 import {packRecall} from './recall.mjs'
 import {processMailbox,writeDirective} from './steering.mjs'
@@ -13,7 +14,13 @@ const port=Number(arg('port')||process.env.PORT||4319)
 const host=arg('host')||process.env.BIND_HOST||'127.0.0.1'
 const token=process.env.BLISS_KIT_TOKEN||''
 const loopback=['127.0.0.1','::1','localhost'].includes(host)
+const tlsKey=process.env.BLISS_KIT_TLS_KEY||''
+const tlsCert=process.env.BLISS_KIT_TLS_CERT||''
+const tls=Boolean(tlsKey&&tlsCert)
+const tlsTerminated=process.env.BLISS_KIT_TLS_TERMINATED==='true'
+const allowCleartext=process.env.BLISS_KIT_ALLOW_CLEARTEXT==='true'
 if(!loopback&&!token)throw Error('BLISS_KIT_TOKEN is required when binding beyond loopback')
+if(!loopback&&!tls&&!tlsTerminated&&!allowCleartext)throw Error('non-loopback serving requires TLS, TLS termination, or explicit BLISS_KIT_ALLOW_CLEARTEXT=true')
 mkdirSync(corpusDir,{recursive:true})
 
 function page(){
@@ -51,7 +58,14 @@ function send(res,status,body,type='application/json'){
 function readBody(req){
  return new Promise((resolve,reject)=>{
   let text=''
-  req.on('data',part=>{text+=part;if(text.length>65536)reject(Error('body too large'))})
+  req.on('data',part=>{
+   if(text.length+part.length>65536){
+    reject(Error('body too large'))
+    req.destroy()
+    return
+   }
+   text+=part
+  })
   req.on('end',()=>{
    try{
     if(!text)return resolve({})
@@ -81,23 +95,59 @@ function authMethod(req){
  if(secretEqual(cookieToken(req),token))return 'cookie'
  return ''
 }
+function requestHostname(req){
+ return (req.headers.host||'').split(':')[0].replace(/^[\[]|[\]]$/g,'').toLowerCase()
+}
+function hostAllowed(req){
+ const hostname=requestHostname(req)
+ const configured=(process.env.BLISS_KIT_ALLOWED_HOSTS||'').split(',').map(item=>item.trim().toLowerCase()).filter(Boolean)
+ if(configured.length)return configured.includes(hostname)
+ if(loopback)return ['127.0.0.1','localhost','::1'].includes(hostname)
+ return true
+}
 function mutationAuthorized(req,method){
- return method!=='cookie'||req.headers['x-bliss-kit-ui']==='same-origin'||['GET','HEAD','OPTIONS'].includes(req.method)
+ if(['GET','HEAD','OPTIONS'].includes(req.method))return true
+ return req.headers['x-bliss-kit-ui']==='same-origin'
 }
 function publicEntry(entry){
  return {id:entry.id,at:entry.at,provenance:entry.provenance,sourceRefs:entry.sourceRefs,parents:entry.parents,body:entry.body,hash:entry.hash,prev:entry.prev}
 }
 
+const loginAttempts=new Map()
+function loginKey(req){
+ return String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'unknown').split(',')[0].trim()
+}
+function loginThrottle(key,now=Date.now()){
+ const record=loginAttempts.get(key)
+ if(!record)return 0
+ if(record.resetAt<=now){loginAttempts.delete(key);return 0}
+ return record.failures>=5?record.resetAt-now:0
+}
+function recordLoginFailure(key,now=Date.now()){
+ const record=loginAttempts.get(key)||{failures:0,resetAt:now+60000}
+ record.failures+=1
+ record.resetAt=now+60000
+ loginAttempts.set(key,record)
+}
+
 setInterval(()=>{try{processMailbox({root:mailboxRoot,corpusDir})}catch(error){console.error('mailbox processing failed',error.message)}},5000).unref()
 
-createServer(async(req,res)=>{
+const requestHandler=async(req,res)=>{
  try{
   const url=new URL(req.url,'http://localhost')
+  if(!hostAllowed(req))return send(res,421,{error:'host is not allowed'})
   if(req.method==='GET'&&url.pathname==='/login')return send(res,200,loginPage(),'text/html; charset=utf-8')
   if(req.method==='POST'&&url.pathname==='/login'){
+   const key=loginKey(req),waitMs=loginThrottle(key)
+   if(waitMs)return send(res,429,{error:`too many login failures; retry in ${Math.ceil(waitMs/1000)} seconds`})
    const body=await readBody(req)
-   if(!token||!secretEqual(body.token,token))return send(res,401,{error:'unauthorized'})
-   res.writeHead(303,{location:'/','set-cookie':`bliss_kit_token=${encodeURIComponent(body.token)}; HttpOnly; SameSite=Strict; Path=/`,'cache-control':'no-store'})
+   if(!token||!secretEqual(body.token,token)){
+    recordLoginFailure(key)
+    return send(res,401,{error:'unauthorized'})
+   }
+   loginAttempts.delete(key)
+   const secure=(tls||tlsTerminated)&&!allowCleartext?'; Secure':''
+   res.writeHead(303,{location:'/','set-cookie':`bliss_kit_token=${encodeURIComponent(body.token)}; HttpOnly; SameSite=Strict; Path=/${secure}`,'cache-control':'no-store'})
    return res.end()
   }
   const method=authMethod(req)
@@ -121,4 +171,6 @@ createServer(async(req,res)=>{
  }catch(error){
   send(res,400,{error:error.message})
  }
-}).listen(port,host,()=>console.log(`bliss-kit cockpit listening on http://${host}:${port}`))
+}
+const server=tls?createHttpsServer({key:readFileSync(tlsKey),cert:readFileSync(tlsCert)},requestHandler):createHttpServer(requestHandler)
+server.listen(port,host,()=>console.log(`bliss-kit cockpit listening on ${tls?'https':'http'}://${host}:${port}`))

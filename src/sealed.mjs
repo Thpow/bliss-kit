@@ -119,7 +119,7 @@ function lockOwnerIsAlive(lockDir){
   }
   const startTime=processStartTime(pid)
   if(owner.startTime&&startTime)return owner.startTime===startTime
-  return false
+  return true
  }catch{
   return false
  }
