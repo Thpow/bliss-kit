@@ -53,7 +53,9 @@ node src/server.mjs --corpus=sample/corpus --mailbox=runtime/mailbox --port=4319
 - `POST /api/entries` appends a memory entry.
 - `POST /api/steer` writes a steering directive, seals it into the corpus, and archives it.
 
-The server binds to loopback by default. If `BIND_HOST` is not loopback, `BLISS_KIT_TOKEN` is required and every request must send `Authorization: Bearer <token>`.
+All mutations require the non-simple header `x-bliss-kit-ui: same-origin`; browser forms on other sites cannot set it, which blocks cross-site writes even in the default loopback/no-token mode. Loopback also only accepts `localhost`/loopback `Host` values to reduce DNS-rebinding exposure.
+
+The server binds to loopback by default. If `BIND_HOST` is not loopback, `BLISS_KIT_TOKEN` is required. API clients may send `Authorization: Bearer <token>`; browser users can sign in at `/login`, which sets an HttpOnly SameSite=Strict cookie. Remote login failures are throttled per client. Non-loopback serving additionally requires TLS (`BLISS_KIT_TLS_KEY`/`BLISS_KIT_TLS_CERT`), documented TLS termination (`BLISS_KIT_TLS_TERMINATED=true`), or an explicit insecure `BLISS_KIT_ALLOW_CLEARTEXT=true` override. `BLISS_KIT_ALLOWED_HOSTS` may pin accepted hostnames for remote deployment.
 
 ## Use MCP
 
@@ -77,7 +79,7 @@ This deletes and recreates only `sample/corpus`.
 src/sealed.mjs       canonical JSON, append lock, hash chain, verification
 src/recall.mjs       tokenization, ranking, excerpt packing, citation budget
 src/mcp-server.mjs   assistant-facing stdio memory tools
-src/steering.mjs     mailbox inbox → sealed corpus → archive
+src/steering.mjs     mailbox inbox → atomic claim → sealed corpus → handled archive
 src/server.mjs       local API + visual constellation cockpit
 src/proof.mjs        merkle proof helpers
 src/living.mjs       generated-note rendering helpers
@@ -87,7 +89,7 @@ src/living.mjs       generated-note rendering helpers
 
 - No secrets are required for local sample operation.
 - Do not commit tokens or private memory data.
-- Non-loopback serving requires `BLISS_KIT_TOKEN`.
+- Non-loopback serving requires `BLISS_KIT_TOKEN` plus TLS/TLS termination or explicit cleartext acknowledgement.
 - MCP writes are disabled unless explicitly enabled.
 - The sample corpus is synthetic and contains no private assets.
 

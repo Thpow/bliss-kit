@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync} from 'node:fs'
+import {mkdtempSync,readFileSync,readdirSync,renameSync,rmSync,utimesSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {basename,join} from 'node:path'
 import test from 'node:test'
 import {appendEntry,readEntries,verifyCorpus} from '../src/sealed.mjs'
 import {packRecall} from '../src/recall.mjs'
@@ -47,4 +47,54 @@ test('mailbox steering is archived and sealed into the corpus',t=>{
  assert.equal(entries.length,1)
  assert.match(entries[0].body,/Prioritize recall quality/)
  assert.equal(entries[0].provenance,'human')
+ const archived=readdirSync(join(mailbox,'archive')).filter(name=>name.endsWith('.md'))
+ assert.equal(archived.length,1)
+ assert.match(readFileSync(join(mailbox,'archive',archived[0]),'utf8'),/handled: 2026-01-01T00:01:00Z — sealed into the corpus/)
+ assert.equal(readdirSync(join(mailbox,'inbox')).filter(name=>name.endsWith('.md')).length,0)
+})
+
+test('append validation requires strict ISO date-times',t=>{
+ const {dir,cleanup}=fixture()
+ t.after(cleanup)
+ const corpus=join(dir,'corpus')
+ assert.throws(()=>appendEntry(corpus,{body:'bad date',at:'January 1 2026'}),/ISO date-time/)
+ assert.throws(()=>appendEntry(corpus,{body:'bad date',at:'2026-01-01'}),/ISO date-time/)
+ const entry=appendEntry(corpus,{body:'good date',at:'2026-01-01T00:00:00.000Z'})
+ assert.equal(entry.at,'2026-01-01T00:00:00.000Z')
+})
+
+test('mailbox recovery archives interrupted sealed claims without duplicating entries',t=>{
+ const {dir,cleanup}=fixture()
+ t.after(cleanup)
+ const mailbox=join(dir,'mailbox'),corpus=join(dir,'corpus')
+ const file=writeDirective('Recover me after interruption',{root:mailbox,at:new Date('2026-01-01T00:00:00Z')})
+ const name=basename(file)
+ appendEntry(corpus,{body:'Operator steering directive: Recover me after interruption',provenance:'human',sourceRefs:[`mailbox:${name}`]})
+ const claim=join(mailbox,'inbox',`.${name}.123.abcd.claim`)
+ renameSync(file,claim)
+ const old=new Date(Date.now()-120000)
+ utimesSync(claim,old,old)
+ const processed=processMailbox({root:mailbox,corpusDir:corpus,handledAt:'2026-01-01T00:02:00Z'})
+ assert.equal(processed.length,0)
+ assert.equal(readEntries(corpus).length,1)
+ assert.equal(readdirSync(join(mailbox,'inbox')).filter(item=>item.endsWith('.claim')).length,0)
+ const archived=readdirSync(join(mailbox,'archive')).filter(item=>item.endsWith('.md'))
+ assert.equal(archived.length,1)
+ assert.match(readFileSync(join(mailbox,'archive',archived[0]),'utf8'),/recovered after interrupted processing/)
+})
+
+test('mailbox recovery restores interrupted unsealed claims for retry',t=>{
+ const {dir,cleanup}=fixture()
+ t.after(cleanup)
+ const mailbox=join(dir,'mailbox'),corpus=join(dir,'corpus')
+ const file=writeDirective('Retry me after interruption',{root:mailbox,at:new Date('2026-01-01T00:00:00Z')})
+ const name=basename(file)
+ const claim=join(mailbox,'inbox',`.${name}.123.abcd.claim`)
+ renameSync(file,claim)
+ const old=new Date(Date.now()-120000)
+ utimesSync(claim,old,old)
+ const processed=processMailbox({root:mailbox,corpusDir:corpus,handledAt:'2026-01-01T00:02:00Z'})
+ assert.equal(processed.length,1)
+ assert.equal(readEntries(corpus).length,1)
+ assert.match(readEntries(corpus)[0].body,/Retry me after interruption/)
 })
