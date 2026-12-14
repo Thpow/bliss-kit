@@ -1,0 +1,25 @@
+{
+  "name": "bliss-kit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone sealed mind-corpus kit with recall, MCP, steering, and a local cockpit",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "start": "node src/server.mjs",
+    "verify": "node src/verify-cli.mjs",
+    "mcp": "node src/mcp-server.mjs --corpus=sample/corpus --writable"
+  },
+  "bin": {
+    "bliss-kit": "src/server.mjs",
+    "bliss-kit-mcp": "src/mcp-server.mjs",
+    "bliss-kit-verify": "src/verify-cli.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

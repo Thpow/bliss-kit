@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict'
+import {spawn} from 'node:child_process'
+import {mkdtempSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import test from 'node:test'
+
+const root=new URL('..',import.meta.url).pathname
+function wait(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
+
+test('cockpit serves sample-safe corpus APIs and seals steering directives',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'bliss-kit-server-'))
+ t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const corpus=join(dir,'corpus'),mailbox=join(dir,'mailbox'),port=4921+Math.floor(Math.random()*300)
+ const child=spawn(process.execPath,['src/server.mjs',`--corpus=${corpus}`,`--mailbox=${mailbox}`,`--port=${port}`],{cwd:root,stdio:['ignore','pipe','pipe']})
+ t.after(()=>child.kill('SIGTERM'))
+ let base=null
+ for(let index=0;index<40;index++){
+  try{
+   const response=await fetch(`http://127.0.0.1:${port}/api/entries`)
+   if(response.ok){base=`http://127.0.0.1:${port}`;break}
+  }catch{}
+  await wait(100)
+ }
+ assert.ok(base,'server did not become ready')
+ const home=await fetch(`${base}/`)
+ assert.match(await home.text(),/Memory constellation/)
+ const steer=await fetch(`${base}/api/steer`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({body:'Test steering directive'})})
+ assert.equal(steer.status,202)
+ const entries=await (await fetch(`${base}/api/entries`)).json()
+ assert.equal(entries.verify.count,1)
+ assert.match(entries.entries[0].body,/Test steering directive/)
+ const recall=await (await fetch(`${base}/api/recall?q=${encodeURIComponent('steering directive')}&budgetTokens=200`)).json()
+ assert.equal(recall.citations.length,1)
+ child.kill('SIGTERM')
+})
