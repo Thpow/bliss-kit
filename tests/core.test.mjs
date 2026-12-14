@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync} from 'node:fs'
+import {mkdtempSync,readFileSync,readdirSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import test from 'node:test'
@@ -47,4 +47,18 @@ test('mailbox steering is archived and sealed into the corpus',t=>{
  assert.equal(entries.length,1)
  assert.match(entries[0].body,/Prioritize recall quality/)
  assert.equal(entries[0].provenance,'human')
+ const archived=readdirSync(join(mailbox,'archive')).filter(name=>name.endsWith('.md'))
+ assert.equal(archived.length,1)
+ assert.match(readFileSync(join(mailbox,'archive',archived[0]),'utf8'),/handled: 2026-01-01T00:01:00Z — sealed into the corpus/)
+ assert.equal(readdirSync(join(mailbox,'inbox')).filter(name=>name.endsWith('.md')).length,0)
+})
+
+test('append validation requires strict ISO date-times',t=>{
+ const {dir,cleanup}=fixture()
+ t.after(cleanup)
+ const corpus=join(dir,'corpus')
+ assert.throws(()=>appendEntry(corpus,{body:'bad date',at:'January 1 2026'}),/ISO date-time/)
+ assert.throws(()=>appendEntry(corpus,{body:'bad date',at:'2026-01-01'}),/ISO date-time/)
+ const entry=appendEntry(corpus,{body:'good date',at:'2026-01-01T00:00:00.000Z'})
+ assert.equal(entry.at,'2026-01-01T00:00:00.000Z')
 })

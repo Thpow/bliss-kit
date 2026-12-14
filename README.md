@@ -53,7 +53,7 @@ node src/server.mjs --corpus=sample/corpus --mailbox=runtime/mailbox --port=4319
 - `POST /api/entries` appends a memory entry.
 - `POST /api/steer` writes a steering directive, seals it into the corpus, and archives it.
 
-The server binds to loopback by default. If `BIND_HOST` is not loopback, `BLISS_KIT_TOKEN` is required and every request must send `Authorization: Bearer <token>`.
+The server binds to loopback by default. If `BIND_HOST` is not loopback, `BLISS_KIT_TOKEN` is required. API clients may send `Authorization: Bearer <token>`; browser users can sign in at `/login`, which sets an HttpOnly SameSite=Strict cookie. Cookie-authenticated mutations also require the cockpit same-origin header as CSRF defense-in-depth.
 
 ## Use MCP
 
@@ -77,7 +77,7 @@ This deletes and recreates only `sample/corpus`.
 src/sealed.mjs       canonical JSON, append lock, hash chain, verification
 src/recall.mjs       tokenization, ranking, excerpt packing, citation budget
 src/mcp-server.mjs   assistant-facing stdio memory tools
-src/steering.mjs     mailbox inbox → sealed corpus → archive
+src/steering.mjs     mailbox inbox → atomic claim → sealed corpus → handled archive
 src/server.mjs       local API + visual constellation cockpit
 src/proof.mjs        merkle proof helpers
 src/living.mjs       generated-note rendering helpers

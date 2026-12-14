@@ -1,4 +1,4 @@
-import {existsSync,mkdirSync,readdirSync,readFileSync,renameSync,writeFileSync} from 'node:fs'
+import {existsSync,mkdirSync,readdirSync,readFileSync,renameSync,rmSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {appendEntry} from './sealed.mjs'
 
@@ -27,15 +27,24 @@ export function processMailbox({root='runtime/mailbox',corpusDir='runtime/corpus
  const processed=[]
  for(const name of readdirSync(paths.inbox).filter(name=>name.endsWith('.md')).sort()){
   const source=join(paths.inbox,name)
-  const body=readFileSync(source,'utf8').trim()
+  const claim=join(paths.inbox,`.${name}.${process.pid}.${Math.random().toString(16).slice(2,8)}.claim`)
+  try{
+   renameSync(source,claim)
+  }catch(error){
+   if(error.code==='ENOENT')continue
+   throw error
+  }
+  const body=readFileSync(claim,'utf8').trim()
   if(body){
    const entry=appendEntry(corpusDir,{body:`Operator steering directive: ${body}`,provenance:'human',sourceRefs:[`mailbox:${name}`]})
    processed.push({name,entryId:entry.id})
   }
-  const target=join(paths.archive,name)
-  writeFileSync(target,`${body}\n\n---\nhandled: ${handledAt} — sealed into the corpus\n`)
-  renameSync(target,target)
-  renameSync(source,target)
+  let target=join(paths.archive,name)
+  if(existsSync(target))target=join(paths.archive,`${name.slice(0,-3)}-${process.pid}-${Date.now()}.md`)
+  const temporary=join(paths.archive,`.${name}.${process.pid}.${Math.random().toString(16).slice(2,8)}.tmp`)
+  writeFileSync(temporary,`${body}\n\n---\nhandled: ${handledAt} — sealed into the corpus\n`,{flag:'wx'})
+  renameSync(temporary,target)
+  rmSync(claim,{force:true})
  }
  return processed
 }

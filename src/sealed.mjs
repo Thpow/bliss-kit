@@ -3,6 +3,11 @@ import {existsSync,mkdirSync,readFileSync,renameSync,rmSync,statSync,writeFileSy
 import {join} from 'node:path'
 
 const provenances=new Set(['human','machine','mixed'])
+const isoDateTime=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/
+
+function validIsoDateTime(value){
+ return typeof value==='string'&&isoDateTime.test(value)&&!Number.isNaN(Date.parse(value))
+}
 
 export function canonical(value){
  if(Array.isArray(value))return `[${value.map(canonical).join(',')}]`
@@ -35,7 +40,7 @@ function normalizeParents(parents){
 function validateEntryShape(entry){
  if(!entry||typeof entry!=='object'||Array.isArray(entry))throw Error('entry must be an object')
  if(entry.kind!=='memory-entry')throw Error('entry kind must be memory-entry')
- if(Number.isNaN(Date.parse(entry.at)))throw Error('entry at must be an ISO date-time')
+ if(!validIsoDateTime(entry.at))throw Error('entry at must be an ISO date-time')
  if(!provenances.has(entry.provenance))throw Error('entry provenance must be human, machine or mixed')
  if(typeof entry.body!=='string')throw Error('entry body must be a string')
  if(!Array.isArray(entry.sourceRefs)||entry.sourceRefs.some(ref=>typeof ref!=='string'))throw Error('entry sourceRefs must be strings')
@@ -113,7 +118,8 @@ function lockOwnerIsAlive(lockDir){
    return error.code==='EPERM'
   }
   const startTime=processStartTime(pid)
-  return !owner.startTime||!startTime||owner.startTime===startTime
+  if(owner.startTime&&startTime)return owner.startTime===startTime
+  return false
  }catch{
   return false
  }
@@ -141,7 +147,7 @@ function acquireCorpusLock(dir,timeoutMs=5000){
 function normalizeAppendInput({body,provenance='machine',sourceRefs=[],parents=[],at}={}){
  if(!provenances.has(provenance))throw Error('provenance must be human, machine or mixed')
  if(typeof body!=='string'||!body.trim())throw Error('body must be a non-empty string')
- if(at!==undefined&&Number.isNaN(Date.parse(at)))throw Error('at must be an ISO date-time')
+ if(at!==undefined&&!validIsoDateTime(at))throw Error('at must be an ISO date-time')
  return {body,provenance,sourceRefs:normalizeSourceRefs(sourceRefs),parents:normalizeParents(parents),at}
 }
 

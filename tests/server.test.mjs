@@ -34,3 +34,30 @@ test('cockpit serves sample-safe corpus APIs and seals steering directives',asyn
  assert.equal(recall.citations.length,1)
  child.kill('SIGTERM')
 })
+
+test('token-protected cockpit supports browser login and CSRF-checked cookie mutations',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'bliss-kit-token-'))
+ t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const corpus=join(dir,'corpus'),mailbox=join(dir,'mailbox'),port=5321+Math.floor(Math.random()*300)
+ const child=spawn(process.execPath,['src/server.mjs',`--corpus=${corpus}`,`--mailbox=${mailbox}`,`--port=${port}`],{cwd:root,env:{...process.env,BLISS_KIT_TOKEN:'test-token'},stdio:['ignore','pipe','pipe']})
+ t.after(()=>child.kill('SIGTERM'))
+ let base=null
+ for(let index=0;index<40;index++){
+  try{
+   const response=await fetch(`http://127.0.0.1:${port}/login`)
+   if(response.ok){base=`http://127.0.0.1:${port}`;break}
+  }catch{}
+  await wait(100)
+ }
+ assert.ok(base,'token server did not become ready')
+ assert.equal((await fetch(`${base}/`)).status,401)
+ assert.equal((await fetch(`${base}/`,{headers:{authorization:'Bearer wrong'}})).status,401)
+ assert.equal((await fetch(`${base}/`,{headers:{authorization:'Bearer test-token'}})).status,200)
+ const login=await fetch(`${base}/login`,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:'token=test-token',redirect:'manual'})
+ assert.equal(login.status,303)
+ const cookie=login.headers.get('set-cookie').split(';')[0]
+ assert.equal((await fetch(`${base}/`,{headers:{cookie}})).status,200)
+ assert.equal((await fetch(`${base}/api/steer`,{method:'POST',headers:{cookie,'content-type':'application/json'},body:JSON.stringify({body:'csrf check'})})).status,403)
+ assert.equal((await fetch(`${base}/api/steer`,{method:'POST',headers:{cookie,'content-type':'application/json','x-bliss-kit-ui':'same-origin'},body:JSON.stringify({body:'csrf check'})})).status,202)
+ child.kill('SIGTERM')
+})
