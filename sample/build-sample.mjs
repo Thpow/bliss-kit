@@ -1,7 +1,8 @@
 import {rmSync} from 'node:fs'
+import {fileURLToPath} from 'node:url'
 import {appendEntry,verifyCorpus} from '../src/sealed.mjs'
 
-const dir=new URL('./corpus',import.meta.url).pathname
+const dir=fileURLToPath(new URL('./corpus',import.meta.url))
 rmSync(dir,{recursive:true,force:true})
 const at=minutes=>new Date(Date.UTC(2026,0,1,12,minutes)).toISOString()
 const entries=[
