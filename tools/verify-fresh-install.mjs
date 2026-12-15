@@ -20,8 +20,11 @@ function copyFreshTree(destination){
 
 function run(command,args,cwd){
  const started=performance.now()
- const result=spawnSync(command,args,{cwd,encoding:'utf8',shell:false,timeout:10*60*1000})
- const output=`${result.stdout||''}${result.stderr||''}`
+ // Windows npm is a .cmd batch shim, which libuv cannot spawn directly with
+ // shell:false. The command and arguments are fixed internally, so a shell is
+ // safe here and avoids forcing operators to use PowerShell-specific syntax.
+ const result=spawnSync(command,args,{cwd,encoding:'utf8',shell:process.platform==='win32'&&command===npm,timeout:10*60*1000,env:{...process.env,BLISS_KIT_FRESH_INSTALL_NESTED:'1'}})
+ const output=`${result.stdout||''}${result.stderr||''}${result.error?String(result.error):''}`
  return {command:[command,...args].join(' '),status:result.status,elapsedMs:Math.round(performance.now()-started),output:output.slice(-1200)}
 }
 
