@@ -6,7 +6,15 @@ import {spawnSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 
 const root=fileURLToPath(new URL('..',import.meta.url))
-const npm=process.platform==='win32'?'npm.cmd':'npm'
+const npm='npm'
+
+function npmStep(args){
+ if(process.platform!=='win32')return [npm,args]
+ // Windows npm is a .cmd batch shim. Invoke it through cmd.exe rather than
+ // Node's shell:true argument concatenation; these harness arguments are fixed
+ // and contain no spaces, so the joined command is deterministic.
+ return [process.env.ComSpec||'cmd.exe',['/d','/s','/c',`npm ${args.join(' ')}`]]
+}
 const excluded=new Set(['.git','node_modules','runtime','.DS_Store'])
 const forbiddenAssetPattern=/(^|[\\/])(wwv|mindcorpus|private-vault)([\\/]|$)/i
 const secretPattern=/(BEGIN (?:RSA |EC |OPENSSH |)PRIVATE KEY|xoxb-[A-Za-z0-9-]{20,}|xapp-[A-Za-z0-9-]{20,})/
@@ -20,10 +28,7 @@ function copyFreshTree(destination){
 
 function run(command,args,cwd){
  const started=performance.now()
- // Windows npm is a .cmd batch shim, which libuv cannot spawn directly with
- // shell:false. The command and arguments are fixed internally, so a shell is
- // safe here and avoids forcing operators to use PowerShell-specific syntax.
- const result=spawnSync(command,args,{cwd,encoding:'utf8',shell:process.platform==='win32'&&command===npm,timeout:10*60*1000,env:{...process.env,BLISS_KIT_FRESH_INSTALL_NESTED:'1'}})
+ const result=spawnSync(command,args,{cwd,encoding:'utf8',shell:false,timeout:10*60*1000,env:{...process.env,BLISS_KIT_FRESH_INSTALL_NESTED:'1'}})
  const output=`${result.stdout||''}${result.stderr||''}${result.error?String(result.error):''}`
  return {command:[command,...args].join(' '),status:result.status,elapsedMs:Math.round(performance.now()-started),output:output.slice(-1200)}
 }
@@ -60,8 +65,8 @@ export function verifyFreshInstall({out=join(root,'runtime','m5-2-fresh-install-
  try{
   copyFreshTree(work)
   for(const [command,args] of [
-   [npm,['ci','--ignore-scripts']],
-   [npm,['test']],
+   npmStep(['ci','--ignore-scripts']),
+   npmStep(['test']),
    [process.execPath,['src/verify-cli.mjs','--corpus=sample/corpus']]
   ])steps.push(run(command,args,work))
   const boundary=boundaryScan(work)
