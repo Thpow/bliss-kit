@@ -8,7 +8,8 @@
     "test": "node --test tests/*.test.mjs",
     "start": "node src/server.mjs",
     "verify": "node src/verify-cli.mjs",
-    "mcp": "node src/mcp-server.mjs --corpus=sample/corpus --writable"
+    "mcp": "node src/mcp-server.mjs --corpus=sample/corpus --writable",
+    "verify:fresh": "node tools/verify-fresh-install.mjs"
   },
   "bin": {
     "bliss-kit": "src/server.mjs",

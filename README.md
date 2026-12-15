@@ -28,6 +28,14 @@ Open <http://127.0.0.1:4319>. The default corpus is `sample/corpus` and contains
 
 Windows PowerShell uses the same commands after installing Node.js; no Python, Docker, database, or external model provider is required.
 
+## Prove a clean-workspace install
+
+```bash
+npm run verify:fresh
+```
+
+This copies the public-safe repository into a temporary clean workspace (excluding `.git`, `node_modules`, and runtime state), runs `npm ci`, runs the test suite, verifies the sample corpus, scans the distributed files for forbidden private asset paths and common secret-material patterns, and writes schema `bliss-kit.m5-2-fresh-install/v1` evidence. A pass must complete within the 15-minute fresh-install budget. This machine-local proof is strong regression evidence, but final master-plan acceptance still means following the same README on a separate fresh machine.
+
 ## Verify the sample corpus
 
 ```bash
