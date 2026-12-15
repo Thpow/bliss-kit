@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {verifyFreshInstall} from '../tools/verify-fresh-install.mjs'
 
-test('clean-workspace install evidence passes inside the fifteen-minute budget',t=>{
+test('clean-workspace install evidence passes inside the fifteen-minute budget',{skip:process.env.BLISS_KIT_FRESH_INSTALL_NESTED==='1'},t=>{
  const dir=mkdtempSync(join(tmpdir(),'bliss-kit-fresh-evidence-'))
  t.after(()=>rmSync(dir,{recursive:true,force:true}))
  const out=join(dir,'evidence.json')
