@@ -2,11 +2,12 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {fileURLToPath} from 'node:url'
 import test from 'node:test'
 import {Client} from '@modelcontextprotocol/sdk/client/index.js'
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js'
 
-const root=new URL('..',import.meta.url).pathname
+const root=fileURLToPath(new URL('..',import.meta.url))
 function resultJson(result){
  assert.ok(result.content?.[0]?.text,JSON.stringify(result))
  return JSON.parse(result.content[0].text)

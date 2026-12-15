@@ -4,9 +4,10 @@ import http from 'node:http'
 import {mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {fileURLToPath} from 'node:url'
 import test from 'node:test'
 
-const root=new URL('..',import.meta.url).pathname
+const root=fileURLToPath(new URL('..',import.meta.url))
 function wait(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
 async function serverPort(child){
  let output=''
