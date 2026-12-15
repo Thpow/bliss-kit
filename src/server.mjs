@@ -173,4 +173,4 @@ const requestHandler=async(req,res)=>{
  }
 }
 const server=tls?createHttpsServer({key:readFileSync(tlsKey),cert:readFileSync(tlsCert)},requestHandler):createHttpServer(requestHandler)
-server.listen(port,host,()=>console.log(`bliss-kit cockpit listening on ${tls?'https':'http'}://${host}:${port}`))
+server.listen(port,host,()=>console.log(`bliss-kit cockpit listening on ${tls?'https':'http'}://${host}:${server.address().port}`))

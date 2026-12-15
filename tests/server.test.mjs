@@ -8,22 +8,26 @@ import test from 'node:test'
 
 const root=new URL('..',import.meta.url).pathname
 function wait(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
+async function serverPort(child){
+ let output=''
+ child.stdout.on('data',chunk=>{output+=chunk})
+ for(let index=0;index<40;index++){
+  const match=output.match(/127\.0\.0\.1:(\d+)/)
+  if(match)return Number(match[1])
+  await wait(100)
+ }
+ return 0
+}
 
 test('cockpit serves sample-safe corpus APIs and seals steering directives',async t=>{
  const dir=mkdtempSync(join(tmpdir(),'bliss-kit-server-'))
  t.after(()=>rmSync(dir,{recursive:true,force:true}))
- const corpus=join(dir,'corpus'),mailbox=join(dir,'mailbox'),port=4921+Math.floor(Math.random()*300)
- const child=spawn(process.execPath,['src/server.mjs',`--corpus=${corpus}`,`--mailbox=${mailbox}`,`--port=${port}`],{cwd:root,stdio:['ignore','pipe','pipe']})
+ const corpus=join(dir,'corpus'),mailbox=join(dir,'mailbox')
+ const child=spawn(process.execPath,['src/server.mjs',`--corpus=${corpus}`,`--mailbox=${mailbox}`,'--port=0'],{cwd:root,stdio:['ignore','pipe','pipe']})
  t.after(()=>child.kill('SIGTERM'))
- let base=null
- for(let index=0;index<40;index++){
-  try{
-   const response=await fetch(`http://127.0.0.1:${port}/api/entries`)
-   if(response.ok){base=`http://127.0.0.1:${port}`;break}
-  }catch{}
-  await wait(100)
- }
- assert.ok(base,'server did not become ready')
+ const port=await serverPort(child)
+ assert.ok(port,'server did not become ready')
+ const base=`http://127.0.0.1:${port}`
  const home=await fetch(`${base}/`)
  assert.match(await home.text(),/Memory constellation/)
 
@@ -42,18 +46,12 @@ test('cockpit serves sample-safe corpus APIs and seals steering directives',asyn
 test('token-protected cockpit supports browser login and CSRF-checked cookie mutations',async t=>{
  const dir=mkdtempSync(join(tmpdir(),'bliss-kit-token-'))
  t.after(()=>rmSync(dir,{recursive:true,force:true}))
- const corpus=join(dir,'corpus'),mailbox=join(dir,'mailbox'),port=5321+Math.floor(Math.random()*300)
- const child=spawn(process.execPath,['src/server.mjs',`--corpus=${corpus}`,`--mailbox=${mailbox}`,`--port=${port}`],{cwd:root,env:{...process.env,BLISS_KIT_TOKEN:'test-token'},stdio:['ignore','pipe','pipe']})
+ const corpus=join(dir,'corpus'),mailbox=join(dir,'mailbox')
+ const child=spawn(process.execPath,['src/server.mjs',`--corpus=${corpus}`,`--mailbox=${mailbox}`,'--port=0'],{cwd:root,env:{...process.env,BLISS_KIT_TOKEN:'test-token'},stdio:['ignore','pipe','pipe']})
  t.after(()=>child.kill('SIGTERM'))
- let base=null
- for(let index=0;index<40;index++){
-  try{
-   const response=await fetch(`http://127.0.0.1:${port}/login`)
-   if(response.ok){base=`http://127.0.0.1:${port}`;break}
-  }catch{}
-  await wait(100)
- }
- assert.ok(base,'token server did not become ready')
+ const port=await serverPort(child)
+ assert.ok(port,'token server did not become ready')
+ const base=`http://127.0.0.1:${port}`
  assert.equal((await fetch(`${base}/`)).status,401)
  assert.equal((await fetch(`${base}/`,{headers:{authorization:'Bearer wrong'}})).status,401)
  assert.equal((await fetch(`${base}/`,{headers:{authorization:'Bearer test-token'}})).status,200)
