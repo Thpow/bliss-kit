@@ -103,7 +103,7 @@ src/living.mjs       generated-note rendering helpers
 
 ## License
 
-This repository is currently private and all rights are reserved. A public license is an explicit operator decision before publication.
+This repository is all rights reserved. A public license is an explicit operator decision.
 
 ## Author
 
