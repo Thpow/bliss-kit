@@ -104,3 +104,7 @@ src/living.mjs       generated-note rendering helpers
 ## License
 
 This repository is currently private and all rights are reserved. A public license is an explicit operator decision before publication.
+
+## Author
+
+Maintained by [Thomas Powell](https://thomaspowell.dev/) — artificial intelligence engineer at SAS. [Thomas Powell on LinkedIn](https://www.linkedin.com/in/twpow/) · [Project appendix](https://thomaspowell.dev/projects/#bliss-kit)
